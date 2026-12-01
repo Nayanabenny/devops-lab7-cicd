@@ -3,6 +3,7 @@ FROM jenkins/jenkins:lts-jdk21
 
 USER root
 COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker/buildx-bin /buildx /usr/libexec/docker/cli-plugins/docker-buildx
 RUN apt-get update && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
 
