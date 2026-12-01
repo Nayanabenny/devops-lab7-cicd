@@ -27,7 +27,7 @@ jobs:
         run: |
           docker run -d --name ci -p 8080:8080 canteen-rush:ci
           sleep 3
-          curl -sf localhost:8080/healthz
+          curl -sf localhost:8080/healthz && echo
           curl -s localhost:8080/api/info
 
   push:
@@ -65,7 +65,7 @@ jobs:
           cluster_name: staging
       - name: Deploy
         run: |
-          kubectl create namespace canteen
+          kubectl create namespace canteen --save-config
           kubectl create secret docker-registry ghcr -n canteen --docker-server=ghcr.io \
             --docker-username=${{ github.actor }} --docker-password=${{ secrets.GITHUB_TOKEN }}
           sed "s|IMAGE_PLACEHOLDER|${{ needs.push.outputs.image }}|" k8s/deployment.yaml | kubectl apply -f -
@@ -75,5 +75,5 @@ jobs:
         run: |
           kubectl port-forward -n canteen svc/canteen 8080:80 &
           sleep 3
-          curl -sf localhost:8080/healthz
+          curl -sf localhost:8080/healthz && echo
           curl -s localhost:8080/api/info | grep "\"version\": \"$VERSION\""
