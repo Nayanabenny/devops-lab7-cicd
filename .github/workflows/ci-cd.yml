@@ -1,0 +1,82 @@
+# GitHub Actions pipeline: build & test -> push image to GHCR -> deploy to Kubernetes (kind)
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Build image
+        run: docker build --build-arg VERSION=$VERSION -t canteen-rush:ci app
+      - name: Container test
+        run: |
+          docker run -d --name ci -p 8080:8080 canteen-rush:ci
+          sleep 3
+          curl -sf localhost:8080/healthz
+          curl -s localhost:8080/api/info
+
+  push:
+    needs: build-test
+    if: github.event_name != 'pull_request'     # only main/manual runs publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tag.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION" >> "$GITHUB_OUTPUT"   # GHCR needs lowercase
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        run: |
+          docker build --build-arg VERSION=$VERSION -t ${{ steps.tag.outputs.image }} app
+          docker push ${{ steps.tag.outputs.image }}
+
+  deploy:
+    needs: push
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: staging
+      - name: Deploy
+        run: |
+          kubectl create namespace canteen
+          kubectl create secret docker-registry ghcr -n canteen --docker-server=ghcr.io \
+            --docker-username=${{ github.actor }} --docker-password=${{ secrets.GITHUB_TOKEN }}
+          sed "s|IMAGE_PLACEHOLDER|${{ needs.push.outputs.image }}|" k8s/deployment.yaml | kubectl apply -f -
+          kubectl rollout status deployment/canteen -n canteen --timeout=120s
+          kubectl get deploy,pods,svc -n canteen -o wide
+      - name: Smoke test
+        run: |
+          kubectl port-forward -n canteen svc/canteen 8080:80 &
+          sleep 3
+          curl -sf localhost:8080/healthz
+          curl -s localhost:8080/api/info | grep "\"version\": \"$VERSION\""

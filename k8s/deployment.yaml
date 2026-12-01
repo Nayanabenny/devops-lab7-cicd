@@ -1,0 +1,45 @@
+# Deployed by GitHub Actions; IMAGE_PLACEHOLDER is replaced with the GHCR image tag.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: canteen
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: canteen
+  namespace: canteen
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: canteen }
+  template:
+    metadata:
+      labels: { app: canteen }
+    spec:
+      imagePullSecrets:
+        - name: ghcr                      # created by the workflow
+      containers:
+        - name: canteen
+          image: IMAGE_PLACEHOLDER
+          env:
+            - name: TITLE
+              value: "Canteen Rush (GitHub Actions)"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8080 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: canteen
+  namespace: canteen
+spec:
+  selector: { app: canteen }
+  ports:
+    - port: 80
+      targetPort: 8080
