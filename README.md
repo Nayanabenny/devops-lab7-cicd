@@ -9,5 +9,5 @@ Canteen Rush app (from [docker-k8s-zero-to-hero](https://github.com/vellankikoti
 
 ```bash
 python -m unittest discover -s tests -v                 # tests
-docker compose -f jenkins/docker-compose.yml up -d --build   # Jenkins on http://localhost:8080 (admin / admin123)
+docker compose -f jenkins/docker-compose.yml up -d --build   # Jenkins on http://localhost:8081 (admin / admin123)
 ```
